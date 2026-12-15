@@ -3,6 +3,7 @@ const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
 const multer = require('multer');
+require('dotenv').config({ path: path.resolve(__dirname, '.env') });
 require('dotenv').config();
 const db = require('./config/db');
 
@@ -16,12 +17,14 @@ const shareController = require('./controllers/shareController');
 const reportController = require('./controllers/reportController');
 
 // Middleware
-const { authenticateToken, authorizeOwnerContext } = require('./middleware/auth');
+const { authenticateToken, authorizeOwnerContext, authorizeSuperAdmin } = require('./middleware/auth');
 const { authenticateConsortiumToken } = require('./middleware/consortiumAuth');
 const { authenticateDriverToken } = require('./middleware/driverAuth');
 
-// Driver Migration
+// Driver & Email Migrations
 const { runDriverMigrations } = require('./config/driverMigration');
+const { runEmailMigrations } = require('./config/emailMigration');
+const emailTemplateController = require('./controllers/emailTemplateController');
 
 // Consortium & Request Management Controllers
 const consortiumAuthController = require('./controllers/consortiumAuthController');
@@ -54,6 +57,7 @@ const initDatabase = async () => {
     `);
     console.log("Database table 'driver_notification' is ready.");
     await runDriverMigrations();
+    await runEmailMigrations();
   } catch (err) {
     console.error("Error initializing database tables:", err);
   }
@@ -90,8 +94,9 @@ const repairDir = path.join(uploadsDir, 'repair');
 const mecDir = path.join(uploadsDir, 'mec');
 const mvrDir = path.join(uploadsDir, 'mvr');
 const docDir = path.join(uploadsDir, 'documents');
+const tripInspDir = path.join(uploadsDir, 'trip_inspections');
 
-[uploadsDir, signatureDir, lubeDir, repairDir, mecDir, mvrDir, docDir].forEach(dir => {
+[uploadsDir, signatureDir, lubeDir, repairDir, mecDir, mvrDir, docDir, tripInspDir].forEach(dir => {
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
   }
@@ -136,6 +141,22 @@ const docStorage = multer.diskStorage({
 const docUpload = multer({
   storage: docStorage,
   limits: { fileSize: 25 * 1024 * 1024 } // 25MB
+});
+
+// Multer storage for Driver Trip Pre-Trip / Post-Trip Inspection Photos
+const tripInspStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, tripInspDir);
+  },
+  filename: (req, file, cb) => {
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    cb(null, 'trip-' + uniqueSuffix + path.extname(file.originalname));
+  }
+});
+
+const tripInspectionUpload = multer({
+  storage: tripInspStorage,
+  limits: { fileSize: 10 * 1024 * 1024 } // 10MB per photo
 });
 
 // Serve uploaded assets statically
@@ -641,11 +662,27 @@ app.get('/api/driver-portal/agreements', authenticateDriverToken, driverPortalCo
 app.get('/api/driver-portal/agreements/:id', authenticateDriverToken, driverPortalController.getDriverAgreementById);
 app.get('/api/driver-portal/agreements/:id/download', authenticateDriverToken, driverPortalController.downloadDriverAgreement);
 app.get('/api/driver-portal/fleets', authenticateDriverToken, driverPortalController.getDriverFleets);
+app.get('/api/driver-portal/assigned-fleets', authenticateDriverToken, driverPortalController.getDriverAssignedFleets);
 app.get('/api/driver-portal/inspections', authenticateDriverToken, driverPortalController.getDriverInspections);
 app.get('/api/driver-portal/repairs', authenticateDriverToken, driverPortalController.getDriverRepairs);
 app.post('/api/driver-portal/repairs', authenticateDriverToken, driverPortalController.createDriverRepair);
 app.get('/api/driver-portal/lubes', authenticateDriverToken, driverPortalController.getDriverLubes);
 app.post('/api/driver-portal/lubes', authenticateDriverToken, driverPortalController.createDriverLube);
+app.get('/api/driver-portal/trips', authenticateDriverToken, driverPortalController.getDriverTrips);
+app.get('/api/driver-portal/trips/:id/inspection', authenticateDriverToken, driverPortalController.getDriverTripInspection);
+app.put('/api/driver-portal/trips/:id/inspection', authenticateDriverToken, driverPortalController.saveDriverTripInspection);
+app.post('/api/driver-portal/trips/:id/inspection/upload', authenticateDriverToken, tripInspectionUpload.array('photos', 10), driverPortalController.uploadTripInspectionPhotos);
+app.get('/api/driver-portal/trips/:id', authenticateDriverToken, driverPortalController.getDriverTripById);
+app.put('/api/driver-portal/trips/:id', authenticateDriverToken, driverPortalController.updateDriverTrip);
+
+// ==========================================
+// 14. SUPER ADMIN EMAIL TEMPLATES & LOGS (/api/superadmin)
+// ==========================================
+app.get('/api/superadmin/email-templates', authenticateToken, authorizeSuperAdmin, emailTemplateController.getEmailTemplates);
+app.post('/api/superadmin/email-templates/sync-klaviyo', authenticateToken, authorizeSuperAdmin, emailTemplateController.syncKlaviyoTemplates);
+app.put('/api/superadmin/email-templates/:id', authenticateToken, authorizeSuperAdmin, emailTemplateController.updateEmailTemplate);
+app.post('/api/superadmin/email-templates/:id/test', authenticateToken, authorizeSuperAdmin, emailTemplateController.sendTestTemplateEmail);
+app.get('/api/superadmin/email-logs', authenticateToken, authorizeSuperAdmin, emailTemplateController.getEmailLogs);
 
 // Start Server
 app.listen(PORT, () => {

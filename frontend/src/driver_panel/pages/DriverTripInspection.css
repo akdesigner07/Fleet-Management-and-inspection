@@ -1,0 +1,918 @@
+/* ==========================================================================
+   Driver Log & Vehicle Inspection (Pre-Trip • Trip Log • Post-Trip)
+   ========================================================================== */
+
+.dti-page {
+  max-width: 1240px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+/* Top Hero Banner */
+.dti-hero-banner {
+  background: linear-gradient(135deg, #0F172A 0%, #1E3A8A 65%, #1D4ED8 100%);
+  color: #FFFFFF;
+  border-radius: 16px;
+  padding: 1.35rem 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+}
+
+.dti-hero-left {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.dti-back-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #FFFFFF;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.2s;
+}
+
+.dti-back-btn:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.dti-hero-title {
+  margin: 0 0 0.2rem 0;
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.dti-hero-sub {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #CBD5E1;
+  font-weight: 500;
+}
+
+.dti-trip-code-pill {
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  padding: 0.4rem 0.85rem;
+  border-radius: 9999px;
+  font-family: monospace;
+  font-weight: 800;
+  font-size: 0.85rem;
+  color: #FFFFFF;
+  white-space: nowrap;
+}
+
+/* Context Info Bar (Vehicle, Driver, Date + Status) */
+.dti-context-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.9rem;
+}
+
+.dti-context-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 0.85rem 1.05rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+}
+
+.dti-context-main {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.dti-context-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: #F1F5F9;
+  color: #1E293B;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.dti-context-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.dti-context-primary {
+  font-size: 0.925rem;
+  font-weight: 700;
+  color: #0F172A;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dti-context-secondary {
+  font-size: 0.775rem;
+  color: #64748B;
+  font-weight: 500;
+}
+
+.dti-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.75rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.dti-status-pill.active {
+  background: #DCFCE7;
+  color: #15803D;
+  border: 1px solid #BBF7D0;
+}
+
+.dti-status-pill.accepted {
+  background: #EFF6FF;
+  color: #1D4ED8;
+  border: 1px solid #BFDBFE;
+}
+
+.dti-status-pill.completed {
+  background: #F0FDF4;
+  color: #166534;
+  border: 1px solid #86EFAC;
+}
+
+.dti-status-pill.pending {
+  background: #FEF3C7;
+  color: #B45309;
+  border: 1px solid #FDE68A;
+}
+
+.dti-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* 3-Step Stepper */
+.dti-stepper {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.75rem;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 0.5rem;
+}
+
+.dti-step-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.7rem 0.9rem;
+  border-radius: 9px;
+  border: none;
+  background: #F8FAFC;
+  color: #475569;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.dti-step-btn:hover {
+  background: #F1F5F9;
+  color: #0F172A;
+}
+
+.dti-step-btn.active {
+  background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
+  color: #FFFFFF;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+}
+
+.dti-step-btn.done:not(.active) {
+  background: #ECFDF5;
+  color: #047857;
+  border: 1px solid #A7F3D0;
+}
+
+/* Alerts */
+.dti-alert {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.8rem 1rem;
+  border-radius: 10px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.dti-alert-success {
+  background: #F0FDF4;
+  border: 1px solid #BBF7D0;
+  color: #166534;
+}
+
+.dti-alert-danger {
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  color: #991B1B;
+}
+
+/* Main 2-Column Workspace */
+.dti-workspace-grid {
+  display: grid;
+  grid-template-columns: 360px 1fr;
+  gap: 1.15rem;
+  align-items: start;
+}
+
+.dti-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 14px;
+  padding: 1.25rem;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+}
+
+.dti-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid #F1F5F9;
+}
+
+.dti-card-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1rem;
+  font-weight: 800;
+  color: #0F172A;
+  margin: 0;
+}
+
+.dti-card-sub {
+  font-weight: 500;
+  font-size: 0.8rem;
+  color: #64748B;
+}
+
+/* Left Column: Odometer & Times */
+.dti-odo-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.dti-odo-box {
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+  padding: 0.65rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.dti-odo-box label {
+  font-size: 0.725rem;
+  font-weight: 700;
+  color: #475569;
+}
+
+.dti-odo-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.dti-odo-input-wrap input {
+  width: 100%;
+  border: 1px solid #CBD5E1;
+  border-radius: 6px;
+  padding: 0.4rem 0.55rem;
+  font-size: 0.925rem;
+  font-weight: 700;
+  color: #0F172A;
+  background: #FFFFFF;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.dti-odo-input-wrap input:focus {
+  border-color: #2563EB;
+}
+
+.dti-times-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  margin-bottom: 1rem;
+}
+
+.dti-time-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 9px;
+  padding: 0.55rem 0.75rem;
+}
+
+.dti-time-label {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #334155;
+}
+
+.dti-time-row input {
+  width: 120px;
+  border: 1px solid #CBD5E1;
+  border-radius: 6px;
+  padding: 0.35rem 0.5rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #0F172A;
+  background: #FFFFFF;
+  text-align: right;
+  outline: none;
+}
+
+.dti-time-row input:focus {
+  border-color: #2563EB;
+}
+
+/* Bottom Duty Hours Cards */
+.dti-duty-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.6rem;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 0.75rem 0.5rem;
+}
+
+.dti-duty-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  text-align: center;
+  padding: 0 0.25rem;
+}
+
+.dti-duty-cell + .dti-duty-cell {
+  border-left: 1px solid #E2E8F0;
+}
+
+.dti-duty-label {
+  font-size: 0.725rem;
+  font-weight: 700;
+  color: #475569;
+}
+
+.dti-duty-input {
+  width: 100%;
+  max-width: 82px;
+  border: 1px solid #CBD5E1;
+  border-radius: 6px;
+  padding: 0.3rem 0.35rem;
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: #1D4ED8;
+  text-align: center;
+  background: #FFFFFF;
+  outline: none;
+}
+
+.dti-duty-input:focus {
+  border-color: #2563EB;
+}
+
+/* Right Column: Inspection Checklist */
+.dti-checklist-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.dti-mode-toggle {
+  display: inline-flex;
+  background: #F1F5F9;
+  border: 1px solid #E2E8F0;
+  border-radius: 8px;
+  padding: 0.2rem;
+}
+
+.dti-mode-pill {
+  border: none;
+  background: transparent;
+  color: #475569;
+  font-size: 0.775rem;
+  font-weight: 700;
+  padding: 0.35rem 0.8rem;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.dti-mode-pill.active {
+  background: #2563EB;
+  color: #FFFFFF;
+}
+
+.dti-mark-all-btn {
+  background: #ECFDF5;
+  border: 1px solid #A7F3D0;
+  color: #047857;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.4rem 0.75rem;
+  border-radius: 8px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.dti-mark-all-btn:hover {
+  background: #D1FAE5;
+}
+
+.dti-table-wrap {
+  overflow-x: auto;
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+}
+
+.dti-checklist-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.825rem;
+}
+
+.dti-checklist-table th {
+  background: #F8FAFC;
+  color: #475569;
+  font-weight: 700;
+  font-size: 0.75rem;
+  padding: 0.65rem 0.75rem;
+  text-align: left;
+  border-bottom: 1px solid #E2E8F0;
+}
+
+.dti-checklist-table th.center,
+.dti-checklist-table td.center {
+  text-align: center;
+}
+
+.dti-checklist-table td {
+  padding: 0.52rem 0.75rem;
+  border-bottom: 1px solid #F1F5F9;
+  color: #0F172A;
+}
+
+.dti-checklist-table tr:last-child td {
+  border-bottom: none;
+}
+
+.dti-checklist-table tr:hover {
+  background: #F8FAFC;
+}
+
+.dti-item-num {
+  color: #64748B;
+  font-weight: 700;
+  width: 28px;
+}
+
+.dti-item-name {
+  font-weight: 600;
+}
+
+.dti-item-sub {
+  font-weight: 400;
+  color: #64748B;
+  font-size: 0.75rem;
+}
+
+.dti-check-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  justify-content: center;
+}
+
+.dti-chk-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.55rem;
+  border-radius: 6px;
+  border: 1px solid #CBD5E1;
+  background: #FFFFFF;
+  color: #475569;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.dti-chk-btn.ok.selected {
+  background: #16A34A;
+  border-color: #16A34A;
+  color: #FFFFFF;
+}
+
+.dti-chk-btn.def.selected {
+  background: #DC2626;
+  border-color: #DC2626;
+  color: #FFFFFF;
+}
+
+/* Notes & Photos */
+.dti-notes-photos {
+  margin-top: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.dti-notes-box {
+  display: flex;
+  gap: 0.75rem;
+  align-items: stretch;
+}
+
+.dti-notes-box textarea {
+  flex: 1;
+  border: 1px solid #CBD5E1;
+  border-radius: 10px;
+  padding: 0.65rem 0.85rem;
+  font-size: 0.825rem;
+  color: #0F172A;
+  resize: vertical;
+  min-height: 62px;
+  outline: none;
+  font-family: inherit;
+}
+
+.dti-notes-box textarea:focus {
+  border-color: #2563EB;
+}
+
+.dti-upload-label {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  padding: 0.65rem 1rem;
+  border: 1px dashed #94A3B8;
+  border-radius: 10px;
+  background: #F8FAFC;
+  color: #334155;
+  font-size: 0.775rem;
+  font-weight: 700;
+  cursor: pointer;
+  min-width: 112px;
+  transition: all 0.2s;
+}
+
+.dti-upload-label:hover {
+  background: #EFF6FF;
+  border-color: #2563EB;
+  color: #1D4ED8;
+}
+
+.dti-photos-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.dti-photo-thumb {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid #CBD5E1;
+}
+
+.dti-photo-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.dti-photo-del {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.75);
+  color: #FFFFFF;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+/* Bottom Action Footer */
+.dti-footer-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.9rem;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 14px;
+  padding: 0.9rem 1.15rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.dti-btn-draft {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.75rem 1rem;
+  border-radius: 10px;
+  border: 1px solid #CBD5E1;
+  background: #FFFFFF;
+  color: #1E293B;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.dti-btn-draft:hover:not(:disabled) {
+  background: #F8FAFC;
+  border-color: #94A3B8;
+}
+
+.dti-btn-pretrip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.75rem 1rem;
+  border-radius: 10px;
+  border: none;
+  background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
+  color: #FFFFFF;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+  transition: all 0.2s;
+}
+
+.dti-btn-pretrip:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.dti-btn-posttrip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.75rem 1rem;
+  border-radius: 10px;
+  border: none;
+  background: linear-gradient(135deg, #16A34A 0%, #15803D 100%);
+  color: #FFFFFF;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(22, 163, 74, 0.25);
+  transition: all 0.2s;
+}
+
+.dti-btn-posttrip:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.dti-footer-actions button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ==========================================================================
+   Responsive Design (Tablet & Mobile)
+   ========================================================================== */
+
+@media (max-width: 1050px) {
+  .dti-workspace-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 2-Tab Individual Switcher */
+.dti-stepper-two {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.dti-step-tag {
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 0.15rem 0.5rem;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.dti-step-btn.done:not(.active) .dti-step-tag {
+  background: #A7F3D0;
+  color: #065F46;
+}
+
+.dti-odo-single {
+  margin-bottom: 1rem;
+}
+
+.dti-footer-single {
+  grid-template-columns: 1fr;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.dti-btn-save-only {
+  min-width: 240px;
+  padding: 0.85rem 1.75rem;
+  font-size: 0.95rem;
+}
+
+@media (max-width: 768px) {
+  .dti-stepper-two {
+    grid-template-columns: 1fr;
+  }
+
+  .dti-btn-save-only {
+    width: 100%;
+  }
+
+  .dti-hero-banner {
+    padding: 1rem;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .dti-hero-title {
+    font-size: 1.15rem;
+  }
+
+  .dti-context-bar {
+    grid-template-columns: 1fr;
+    gap: 0.65rem;
+  }
+
+  .dti-stepper {
+    grid-template-columns: 1fr;
+    gap: 0.4rem;
+  }
+
+  .dti-step-btn {
+    justify-content: flex-start;
+    padding: 0.6rem 0.85rem;
+  }
+
+  .dti-notes-box {
+    flex-direction: column;
+  }
+
+  .dti-upload-label {
+    flex-direction: row;
+    padding: 0.75rem;
+  }
+
+  .dti-footer-actions {
+    grid-template-columns: 1fr;
+    gap: 0.6rem;
+  }
+
+  .dti-odo-input-wrap input,
+  .dti-time-row input,
+  .dti-duty-input,
+  .dti-notes-box textarea {
+    font-size: 16px; /* Prevents iOS zoom */
+  }
+}
+
+@media (max-width: 640px) {
+  .dti-page {
+    gap: 0.9rem;
+  }
+
+  .dti-card {
+    padding: 0.95rem;
+    border-radius: 12px;
+  }
+
+  .dti-card-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.6rem;
+  }
+
+  .dti-mark-all-btn {
+    width: 100%;
+    justify-content: center;
+    min-height: 38px;
+  }
+
+  .dti-checklist-table th,
+  .dti-checklist-table td {
+    padding: 0.5rem 0.45rem;
+    font-size: 0.8rem;
+  }
+
+  .dti-chk-btn {
+    padding: 0.35rem 0.6rem;
+    min-height: 34px;
+  }
+
+  .dti-footer-actions {
+    padding: 0.75rem;
+  }
+
+  .dti-btn-save-only {
+    min-width: 0;
+    width: 100%;
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 420px) {
+  .dti-time-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.35rem;
+  }
+
+  .dti-time-row input {
+    width: 100%;
+    text-align: left;
+  }
+
+  .dti-duty-grid {
+    grid-template-columns: 1fr;
+    gap: 0.6rem;
+    padding: 0.75rem;
+  }
+
+  .dti-duty-cell {
+    flex-direction: row;
+    justify-content: space-between;
+    padding: 0;
+  }
+
+  .dti-duty-cell + .dti-duty-cell {
+    border-left: none;
+    border-top: 1px solid #E2E8F0;
+    padding-top: 0.55rem;
+  }
+
+  .dti-duty-input {
+    max-width: 110px;
+  }
+}
+

@@ -38,7 +38,7 @@ export const DriverAuthProvider = ({ children }) => {
       headers
     });
 
-    if (response.status === 401 || response.status === 403) {
+    if (response.status === 401) {
       // Token expired or invalid
       logout();
     }

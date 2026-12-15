@@ -6,6 +6,7 @@ const PDFDocument = require('pdfkit');
 const path = require('path');
 const fs = require('fs');
 const notificationService = require('../services/notificationService');
+const { sendTemplatedEmail, getOwnerContact } = require('../services/emailService');
 
 // Generate custom unique code for invitations/signing URLs
 const generateCode = () => {
@@ -458,12 +459,22 @@ const createDriver = async (req, res) => {
       </div>
     `;
 
-    // Asynchronously dispatch email notification
-    notificationService.sendEmail({
+    // Asynchronously dispatch templated email notification
+    sendTemplatedEmail({
+      templateKey: 'driver_invite',
       to: email,
-      subject: `Your Driver Account Credentials — ${carrierName}`,
-      html: emailHtml,
-      text: `Hello ${first_name}, your driver account has been created. Login at ${loginUrl} with Username: ${cleanUsername} and Password: ${plainPassword}`
+      recipientRole: 'driver',
+      relatedId: driverId,
+      variables: {
+        driver_name: `${first_name} ${last_name}`.trim(),
+        carrier_name: carrierName,
+        login_url: loginUrl,
+        username: cleanUsername,
+        password: plainPassword,
+        driver_id_number: driver_id_number || '—'
+      },
+      fallbackSubject: `Your Driver Account Credentials — ${carrierName}`,
+      fallbackHtml: emailHtml
     }).catch(err => console.error('[createDriver] Error sending driver credentials email:', err));
 
     return res.json({
@@ -577,11 +588,21 @@ const updateDriver = async (req, res) => {
         </div>
       `;
 
-      notificationService.sendEmail({
+      sendTemplatedEmail({
+        templateKey: 'driver_invite',
         to: email,
-        subject: `Your Driver Account Password Was Updated — ${carrierName}`,
-        html: emailHtml,
-        text: `Hello ${first_name}, your driver account password has been updated. Login at ${loginUrl} with Username: ${cleanUsername} and Password: ${password.trim()}`
+        recipientRole: 'driver',
+        relatedId: id,
+        variables: {
+          driver_name: `${first_name} ${last_name}`.trim(),
+          carrier_name: carrierName,
+          login_url: loginUrl,
+          username: cleanUsername,
+          password: password.trim(),
+          driver_id_number: driver_id_number || '—'
+        },
+        fallbackSubject: `Your Driver Account Password Was Updated — ${carrierName}`,
+        fallbackHtml: emailHtml
       }).catch(err => console.error('[updateDriver] Error sending driver password update email:', err));
 
       return res.json({ status: 'success', message: 'Driver profile and password updated successfully. Notification email sent to driver.' });
@@ -939,6 +960,28 @@ const signAgreement = async (req, res) => {
        WHERE id = ?`,
       [signature, pdfUrl, agreement.id]
     );
+
+    // Notify owner that driver signed the agreement
+    if (agreement.sent_by) {
+      getOwnerContact(agreement.sent_by).then((owner) => {
+        if (owner?.email) {
+          const frontendBaseUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+          sendTemplatedEmail({
+            templateKey: 'driver_agreement_signed',
+            to: owner.email,
+            recipientRole: 'owner',
+            relatedId: agreement.id,
+            variables: {
+              owner_name: owner.name,
+              driver_name: `${driver.first_name || ''} ${driver.last_name || ''}`.trim() || 'Driver',
+              agreement_type: agreement.agreement_type || 'Agreement',
+              signed_date: new Date().toLocaleDateString(),
+              app_url: `${frontendBaseUrl}/drivers/${agreement.driver_id}`
+            }
+          });
+        }
+      }).catch(() => {});
+    }
 
     return res.json({ status: 'success', message: 'Agreement signed successfully', pdfUrl });
   } catch (error) {
@@ -1612,6 +1655,761 @@ const deleteDriverMvrRecord = async (req, res) => {
   }
 };
 
+// ==========================================
+// DRIVER FLEET ASSIGNMENT CONTROLLERS
+// ==========================================
+
+// 1. Assign Fleet to Driver
+// 1. Assign Fleet to Driver (Simplified: Driver, Fleet, Assignment Start, Assignment End, Notes)
+const assignFleet = async (req, res) => {
+  const ownerId = req.ownerId;
+  const { 
+    driver_id, 
+    fleet_id, 
+    assignment_start, 
+    assignment_end, 
+    pickup_time, 
+    drop_time, 
+    pickup_location, 
+    drop_location, 
+    status, 
+    notes 
+  } = req.body;
+
+  const startVal = assignment_start || pickup_time;
+  const endVal = assignment_end || drop_time;
+
+  if (!driver_id || !fleet_id || !startVal) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'Driver, Fleet vehicle, and Assignment Start time are required.'
+    });
+  }
+
+  try {
+    // Verify driver belongs to owner
+    const [driverCheck] = await db.query(
+      'SELECT id, first_name, last_name FROM drivers WHERE id = ? AND owner_id = ? LIMIT 1',
+      [driver_id, ownerId]
+    );
+    if (driverCheck.length === 0) {
+      return res.status(404).json({ status: 'error', message: 'Driver not found or unauthorized' });
+    }
+
+    // Verify fleet belongs to owner
+    const [fleetCheck] = await db.query(
+      'SELECT id, unit_no FROM inspections WHERE id = ? AND user_id = ? LIMIT 1',
+      [fleet_id, ownerId]
+    );
+    if (fleetCheck.length === 0) {
+      return res.status(404).json({ status: 'error', message: 'Fleet vehicle not found or unauthorized' });
+    }
+
+    const cleanStart = startVal ? String(startVal).replace('T', ' ') : null;
+    const cleanEnd = endVal ? String(endVal).replace('T', ' ') : null;
+
+    const [result] = await db.query(
+      `INSERT INTO driver_fleet 
+       (owner_id, driver_id, fleet_id, assignment_start, assignment_end, pickup_location, pickup_time, drop_location, drop_time, status, notes)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        ownerId,
+        driver_id,
+        fleet_id,
+        cleanStart,
+        cleanEnd,
+        pickup_location ? pickup_location.trim() : null,
+        cleanStart,
+        drop_location ? drop_location.trim() : null,
+        cleanEnd,
+        status || 'assigned',
+        notes ? notes.trim() : null
+      ]
+    );
+
+    // Notify driver about fleet assignment
+    (async () => {
+      try {
+        const [dRows] = await db.query('SELECT first_name, last_name, email FROM drivers WHERE id = ? LIMIT 1', [driver_id]);
+        if (dRows.length > 0 && dRows[0].email) {
+          const owner = await getOwnerContact(ownerId);
+          const frontendBaseUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+          await sendTemplatedEmail({
+            templateKey: 'fleet_assigned',
+            to: dRows[0].email,
+            recipientRole: 'driver',
+            relatedId: result.insertId,
+            variables: {
+              driver_name: `${dRows[0].first_name || ''} ${dRows[0].last_name || ''}`.trim() || 'Driver',
+              carrier_name: owner?.name || 'Fleet Management',
+              vehicle_info: `Unit #${fleetCheck[0].unit_no || fleet_id}`,
+              assignment_start: cleanStart || 'Immediate',
+              assignment_end: cleanEnd || 'Ongoing',
+              notes: notes ? notes.trim() : '—',
+              portal_url: `${frontendBaseUrl}/driver/dashboard`
+            }
+          });
+        }
+      } catch (_) {}
+    })();
+
+    return res.json({
+      status: 'success',
+      message: 'Fleet successfully assigned to driver',
+      id: result.insertId
+    });
+  } catch (error) {
+    console.error('assignFleet error:', error);
+    return res.status(500).json({ status: 'error', message: error.message });
+  }
+};
+
+// 2. Get All Fleet Assignments for Owner
+const getAssignedFleets = async (req, res) => {
+  const ownerId = req.ownerId;
+  const { driver_id, status } = req.query;
+
+  try {
+    let sql = `
+      SELECT 
+        df.*,
+        COALESCE(df.assignment_start, df.pickup_time) as assignment_start,
+        COALESCE(df.assignment_end, df.drop_time) as assignment_end,
+        d.first_name,
+        d.last_name,
+        d.driver_id_number,
+        d.phone_number,
+        d.email as driver_email,
+        i.unit_no,
+        i.year,
+        i.license_no,
+        '' as vin,
+        mk.name as make_name,
+        md.name as model_name
+      FROM driver_fleet df
+      LEFT JOIN drivers d ON d.id = df.driver_id
+      LEFT JOIN inspections i ON i.id = df.fleet_id
+      LEFT JOIN carmake_tbl mk ON mk.id = i.make
+      LEFT JOIN carmodal_tbl md ON md.id = i.model
+      WHERE (df.owner_id = ? OR d.owner_id = ?)
+    `;
+    const params = [ownerId, ownerId];
+
+    if (driver_id) {
+      sql += ` AND df.driver_id = ?`;
+      params.push(driver_id);
+    }
+
+    if (status && status !== 'all') {
+      sql += ` AND df.status = ?`;
+      params.push(status);
+    }
+
+    sql += ` ORDER BY df.id DESC`;
+
+    const [rows] = await db.query(sql, params);
+    return res.json({ status: 'success', data: rows });
+  } catch (error) {
+    console.error('getAssignedFleets error:', error);
+    return res.status(500).json({ status: 'error', message: error.message });
+  }
+};
+
+// 3. Update Fleet Assignment
+const updateAssignedFleet = async (req, res) => {
+  const ownerId = req.ownerId;
+  const { id } = req.params;
+  const { 
+    driver_id, 
+    fleet_id, 
+    assignment_start, 
+    assignment_end, 
+    pickup_time, 
+    drop_time, 
+    pickup_location, 
+    drop_location, 
+    status, 
+    notes 
+  } = req.body;
+
+  try {
+    const [check] = await db.query(
+      'SELECT id FROM driver_fleet WHERE id = ? AND owner_id = ? LIMIT 1',
+      [id, ownerId]
+    );
+    if (check.length === 0) {
+      return res.status(404).json({ status: 'error', message: 'Assigned fleet record not found or unauthorized' });
+    }
+
+    const startVal = assignment_start || pickup_time;
+    const endVal = assignment_end || drop_time;
+    const cleanStart = startVal ? String(startVal).replace('T', ' ') : undefined;
+    const cleanEnd = endVal ? String(endVal).replace('T', ' ') : undefined;
+
+    await db.query(
+      `UPDATE driver_fleet 
+       SET driver_id = COALESCE(?, driver_id),
+           fleet_id = COALESCE(?, fleet_id),
+           assignment_start = COALESCE(?, assignment_start),
+           assignment_end = COALESCE(?, assignment_end),
+           pickup_time = COALESCE(?, pickup_time),
+           drop_time = COALESCE(?, drop_time),
+           pickup_location = COALESCE(?, pickup_location),
+           drop_location = COALESCE(?, drop_location),
+           status = COALESCE(?, status),
+           notes = COALESCE(?, notes)
+       WHERE id = ? AND owner_id = ?`,
+      [
+        driver_id || null, 
+        fleet_id || null, 
+        cleanStart || null, 
+        cleanEnd || null, 
+        cleanStart || null, 
+        cleanEnd || null, 
+        pickup_location ? pickup_location.trim() : null, 
+        drop_location ? drop_location.trim() : null, 
+        status || null, 
+        notes !== undefined ? (notes ? notes.trim() : '') : null, 
+        id, 
+        ownerId
+      ]
+    );
+
+    return res.json({ status: 'success', message: 'Fleet assignment updated successfully' });
+  } catch (error) {
+    console.error('updateAssignedFleet error:', error);
+    return res.status(500).json({ status: 'error', message: error.message });
+  }
+};
+
+// 4. Delete Fleet Assignment
+const deleteAssignedFleet = async (req, res) => {
+  const ownerId = req.ownerId;
+  const { id } = req.params;
+
+  try {
+    const [result] = await db.query(
+      'DELETE FROM driver_fleet WHERE id = ? AND owner_id = ?',
+      [id, ownerId]
+    );
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ status: 'error', message: 'Assigned fleet record not found or unauthorized' });
+    }
+
+    return res.json({ status: 'success', message: 'Fleet assignment deleted successfully' });
+  } catch (error) {
+    console.error('deleteAssignedFleet error:', error);
+    return res.status(500).json({ status: 'error', message: error.message });
+  }
+};
+
+// ==========================================
+// DRIVER TRIP CONTROLLERS (driver_trip)
+// ==========================================
+
+// Helper to dispatch trip email to assigned driver
+const dispatchTripDriverEmail = async (tripRowId, ownerId, templateKey = 'trip_assigned') => {
+  try {
+    const [rows] = await db.query(
+      `SELECT dt.*,
+              d.first_name, d.last_name, d.email as driver_email,
+              i.unit_no, i.year, i.license_no, mk.name as make_name, md.name as model_name
+       FROM driver_trip dt
+       LEFT JOIN drivers d ON d.id = dt.driver_id
+       LEFT JOIN inspections i ON i.id = dt.fleet_id
+       LEFT JOIN carmake_tbl mk ON mk.id = i.make
+       LEFT JOIN carmodal_tbl md ON md.id = i.model
+       WHERE dt.id = ? LIMIT 1`,
+      [tripRowId]
+    );
+    if (rows.length === 0) return;
+    const t = rows[0];
+    if (!t.driver_email) return;
+
+    const owner = await getOwnerContact(ownerId);
+    const frontendBaseUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+    const vehicleInfo = t.unit_no
+      ? `Unit #${t.unit_no} ${t.year || ''} ${t.make_name || ''} ${t.model_name || ''} (${t.license_no || ''})`.trim()
+      : 'To Be Assigned';
+
+    await sendTemplatedEmail({
+      templateKey,
+      to: t.driver_email,
+      recipientRole: 'driver',
+      relatedId: t.id,
+      variables: {
+        driver_name: `${t.first_name || ''} ${t.last_name || ''}`.trim() || 'Driver',
+        carrier_name: owner?.name || 'Fleet Management',
+        trip_id: t.trip_id,
+        trip_type: t.trip_type || 'Trip',
+        scheduled_date: t.scheduled_date
+          ? (t.scheduled_date instanceof Date ? t.scheduled_date.toISOString().split('T')[0] : String(t.scheduled_date).split('T')[0])
+          : 'TBD',
+        start_time: t.start_time || 'TBD',
+        end_time: t.end_time || 'TBD',
+        vehicle_info: vehicleInfo,
+        passenger_capacity: t.passenger_capacity || 1,
+        pickup_address: t.pickup_address || '—',
+        dropoff_address: t.dropoff_address || '—',
+        notes: t.notes || '—',
+        portal_url: `${frontendBaseUrl}/driver/trips`
+      }
+    });
+  } catch (err) {
+    console.error('[dispatchTripDriverEmail] Error:', err.message);
+  }
+};
+
+// 1. Create Trip
+const createTrip = async (req, res) => {
+  const ownerId = req.ownerId;
+  const {
+    trip_id,
+    trip_type,
+    driver_id,
+    fleet_id,
+    passenger_capacity,
+    scheduled_date,
+    start_time,
+    end_time,
+    over_time,
+    start_address,
+    pickup_address,
+    dropoff_address,
+    total_time_job,
+    drive_time,
+    on_duty_time,
+    off_duty_time,
+    status,
+    notes
+  } = req.body;
+
+  // Thorough Validations
+  if (!trip_id || !String(trip_id).trim()) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'Trip ID is required.'
+    });
+  }
+  if (!pickup_address || !String(pickup_address).trim()) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'Pickup Address is required.'
+    });
+  }
+  if (!dropoff_address || !String(dropoff_address).trim()) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'Dropoff Address is required.'
+    });
+  }
+  if (!scheduled_date || !String(scheduled_date).trim()) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'Scheduled Date is required.'
+    });
+  }
+
+  const cleanDriverId = (driver_id && String(driver_id).trim() !== '' && !isNaN(driver_id)) ? parseInt(driver_id, 10) : null;
+  const cleanFleetId = (fleet_id && String(fleet_id).trim() !== '' && !isNaN(fleet_id)) ? parseInt(fleet_id, 10) : null;
+  const cleanCapacity = (passenger_capacity && !isNaN(passenger_capacity) && parseInt(passenger_capacity, 10) > 0) ? parseInt(passenger_capacity, 10) : 1;
+  const cleanDate = String(scheduled_date).split('T')[0];
+
+  const validStatuses = ['scheduled', 'assigned', 'accepted', 'en_route', 'completed', 'cancelled'];
+  let tripStatus = 'scheduled';
+  if (status) {
+    const norm = String(status).toLowerCase().replace(/[\s-]+/g, '_');
+    if (validStatuses.includes(norm)) tripStatus = norm;
+  } else if (cleanDriverId && cleanFleetId) {
+    tripStatus = 'assigned';
+  }
+
+  try {
+    const [result] = await db.query(
+      `INSERT INTO driver_trip (
+        owner_id, trip_id, trip_type, driver_id, fleet_id,
+        passenger_capacity, scheduled_date, start_time, end_time, over_time,
+        start_address, pickup_address, dropoff_address,
+        total_time_job, drive_time, on_duty_time, off_duty_time,
+        status, notes
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        ownerId,
+        String(trip_id).trim(),
+        trip_type ? String(trip_type).trim() : 'One Way',
+        cleanDriverId,
+        cleanFleetId,
+        cleanCapacity,
+        cleanDate,
+        (start_time && String(start_time).trim()) || null,
+        (end_time && String(end_time).trim()) || null,
+        (over_time && String(over_time).trim()) || '0',
+        (start_address && String(start_address).trim()) || null,
+        String(pickup_address).trim(),
+        String(dropoff_address).trim(),
+        (total_time_job && String(total_time_job).trim()) || null,
+        (drive_time && String(drive_time).trim()) || null,
+        (on_duty_time && String(on_duty_time).trim()) || null,
+        (off_duty_time && String(off_duty_time).trim()) || null,
+        tripStatus,
+        (notes && String(notes).trim()) || null
+      ]
+    );
+
+    if (cleanDriverId) {
+      dispatchTripDriverEmail(result.insertId, ownerId, 'trip_assigned');
+    }
+
+    return res.json({
+      status: 'success',
+      message: 'Trip created successfully',
+      id: result.insertId
+    });
+  } catch (error) {
+    console.error('createTrip error:', error);
+    return res.status(500).json({ status: 'error', message: error.message });
+  }
+};
+
+// 2. Get All Trips for Owner
+const getTrips = async (req, res) => {
+  const ownerId = req.ownerId;
+  const { driver_id, fleet_id, status, scheduled_date } = req.query;
+
+  try {
+    let sql = `
+      SELECT 
+        dt.*,
+        d.first_name,
+        d.last_name,
+        d.driver_id_number,
+        d.phone_number as driver_phone,
+        d.email as driver_email,
+        i.unit_no,
+        i.year,
+        i.license_no,
+        '' as vin,
+        mk.name as make_name,
+        md.name as model_name
+      FROM driver_trip dt
+      LEFT JOIN drivers d ON d.id = dt.driver_id
+      LEFT JOIN inspections i ON i.id = dt.fleet_id
+      LEFT JOIN carmake_tbl mk ON mk.id = i.make
+      LEFT JOIN carmodal_tbl md ON md.id = i.model
+      WHERE dt.owner_id = ?
+    `;
+    const params = [ownerId];
+
+    if (driver_id) {
+      sql += ` AND dt.driver_id = ?`;
+      params.push(driver_id);
+    }
+    if (fleet_id) {
+      sql += ` AND dt.fleet_id = ?`;
+      params.push(fleet_id);
+    }
+    if (status && status !== 'all') {
+      sql += ` AND dt.status = ?`;
+      params.push(status);
+    }
+    if (scheduled_date) {
+      sql += ` AND dt.scheduled_date = ?`;
+      params.push(scheduled_date);
+    }
+
+    sql += ` ORDER BY dt.scheduled_date DESC, dt.start_time DESC, dt.id DESC`;
+
+    const [rows] = await db.query(sql, params);
+    return res.json({ status: 'success', data: rows });
+  } catch (error) {
+    console.error('getTrips error:', error);
+    return res.status(500).json({ status: 'error', message: error.message });
+  }
+};
+
+// 3. Get Single Trip By ID
+const getTripById = async (req, res) => {
+  const ownerId = req.ownerId;
+  const { id } = req.params;
+
+  try {
+    const [rows] = await db.query(
+      `SELECT 
+        dt.*,
+        d.first_name,
+        d.last_name,
+        d.driver_id_number,
+        d.phone_number as driver_phone,
+        d.email as driver_email,
+        i.unit_no,
+        i.year,
+        i.license_no,
+        '' as vin,
+        mk.name as make_name,
+        md.name as model_name
+      FROM driver_trip dt
+      LEFT JOIN drivers d ON d.id = dt.driver_id
+      LEFT JOIN inspections i ON i.id = dt.fleet_id
+      LEFT JOIN carmake_tbl mk ON mk.id = i.make
+      LEFT JOIN carmodal_tbl md ON md.id = i.model
+      WHERE dt.id = ? AND dt.owner_id = ?
+      LIMIT 1`,
+      [id, ownerId]
+    );
+
+    if (rows.length === 0) {
+      return res.status(404).json({ status: 'error', message: 'Trip not found' });
+    }
+
+    return res.json({ status: 'success', data: rows[0] });
+  } catch (error) {
+    console.error('getTripById error:', error);
+    return res.status(500).json({ status: 'error', message: error.message });
+  }
+};
+
+// 4. Update Trip
+const updateTrip = async (req, res) => {
+  const ownerId = req.ownerId;
+  const { id } = req.params;
+  const {
+    trip_id,
+    trip_type,
+    driver_id,
+    fleet_id,
+    passenger_capacity,
+    scheduled_date,
+    start_time,
+    end_time,
+    over_time,
+    start_address,
+    pickup_address,
+    dropoff_address,
+    total_time_job,
+    drive_time,
+    on_duty_time,
+    off_duty_time,
+    status,
+    notes
+  } = req.body;
+
+  try {
+    const [check] = await db.query(
+      'SELECT * FROM driver_trip WHERE id = ? AND owner_id = ? LIMIT 1',
+      [id, ownerId]
+    );
+    if (check.length === 0) {
+      return res.status(404).json({ status: 'error', message: 'Trip not found or unauthorized' });
+    }
+    const current = check[0];
+
+    // Clean inputs
+    const finalTripId = trip_id !== undefined ? (trip_id ? String(trip_id).trim() : current.trip_id) : current.trip_id;
+    const finalTripType = trip_type !== undefined ? (trip_type ? String(trip_type).trim() : 'One Way') : current.trip_type;
+    const finalDriverId = driver_id !== undefined ? (driver_id && String(driver_id).trim() !== '' && !isNaN(driver_id) ? parseInt(driver_id, 10) : null) : current.driver_id;
+    const finalFleetId = fleet_id !== undefined ? (fleet_id && String(fleet_id).trim() !== '' && !isNaN(fleet_id) ? parseInt(fleet_id, 10) : null) : current.fleet_id;
+    const finalCapacity = passenger_capacity !== undefined ? (passenger_capacity && !isNaN(passenger_capacity) && parseInt(passenger_capacity, 10) > 0 ? parseInt(passenger_capacity, 10) : 1) : current.passenger_capacity;
+    const finalDate = scheduled_date !== undefined ? (scheduled_date && String(scheduled_date).trim() !== '' ? String(scheduled_date).split('T')[0] : null) : current.scheduled_date;
+    const finalStartTime = start_time !== undefined ? (start_time && String(start_time).trim() !== '' ? String(start_time).trim() : null) : current.start_time;
+    const finalEndTime = end_time !== undefined ? (end_time && String(end_time).trim() !== '' ? String(end_time).trim() : null) : current.end_time;
+    const finalOverTime = over_time !== undefined ? (over_time && String(over_time).trim() !== '' ? String(over_time).trim() : '0') : current.over_time;
+    const finalStartAddress = start_address !== undefined ? (start_address ? String(start_address).trim() : null) : current.start_address;
+    const finalPickupAddress = pickup_address !== undefined ? (pickup_address ? String(pickup_address).trim() : current.pickup_address) : current.pickup_address;
+    const finalDropoffAddress = dropoff_address !== undefined ? (dropoff_address ? String(dropoff_address).trim() : current.dropoff_address) : current.dropoff_address;
+    const finalTotalTime = total_time_job !== undefined ? (total_time_job ? String(total_time_job).trim() : null) : current.total_time_job;
+    const finalDriveTime = drive_time !== undefined ? (drive_time ? String(drive_time).trim() : null) : current.drive_time;
+    const finalOnDutyTime = on_duty_time !== undefined ? (on_duty_time ? String(on_duty_time).trim() : null) : current.on_duty_time;
+    const finalOffDutyTime = off_duty_time !== undefined ? (off_duty_time ? String(off_duty_time).trim() : null) : current.off_duty_time;
+
+    let finalStatus = current.status;
+    if (status !== undefined && status) {
+      const validStatuses = ['scheduled', 'assigned', 'accepted', 'en_route', 'completed', 'cancelled'];
+      const normStatus = String(status).toLowerCase().replace(/[\s-]+/g, '_');
+      if (validStatuses.includes(normStatus)) {
+        finalStatus = normStatus;
+      }
+    }
+    const finalNotes = notes !== undefined ? (notes ? String(notes).trim() : null) : current.notes;
+
+    if (!finalTripId || !finalPickupAddress || !finalDropoffAddress) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'Trip ID, Pickup Address, and Dropoff Address cannot be empty.'
+      });
+    }
+
+    await db.query(
+      `UPDATE driver_trip SET
+        trip_id = ?,
+        trip_type = ?,
+        driver_id = ?,
+        fleet_id = ?,
+        passenger_capacity = ?,
+        scheduled_date = ?,
+        start_time = ?,
+        end_time = ?,
+        over_time = ?,
+        start_address = ?,
+        pickup_address = ?,
+        dropoff_address = ?,
+        total_time_job = ?,
+        drive_time = ?,
+        on_duty_time = ?,
+        off_duty_time = ?,
+        status = ?,
+        notes = ?
+      WHERE id = ? AND owner_id = ?`,
+      [
+        finalTripId,
+        finalTripType,
+        finalDriverId,
+        finalFleetId,
+        finalCapacity,
+        finalDate,
+        finalStartTime,
+        finalEndTime,
+        finalOverTime,
+        finalStartAddress,
+        finalPickupAddress,
+        finalDropoffAddress,
+        finalTotalTime,
+        finalDriveTime,
+        finalOnDutyTime,
+        finalOffDutyTime,
+        finalStatus,
+        finalNotes,
+        id,
+        ownerId
+      ]
+    );
+
+    if (finalDriverId) {
+      const tplKey = finalStatus === 'cancelled' ? 'trip_cancelled' : 'trip_assigned';
+      dispatchTripDriverEmail(id, ownerId, tplKey);
+    }
+
+    return res.json({ status: 'success', message: 'Trip updated successfully' });
+  } catch (error) {
+    console.error('updateTrip error:', error);
+    return res.status(500).json({ status: 'error', message: error.message });
+  }
+};
+
+// 5. Delete Trip
+const deleteTrip = async (req, res) => {
+  const ownerId = req.ownerId;
+  const { id } = req.params;
+
+  try {
+    // Fetch trip before delete to notify driver if assigned
+    const [existingTrips] = await db.query(
+      `SELECT dt.trip_id, dt.scheduled_date, dt.pickup_address, dt.dropoff_address, dt.status,
+              d.first_name, d.last_name, d.email as driver_email
+       FROM driver_trip dt
+       LEFT JOIN drivers d ON d.id = dt.driver_id
+       WHERE dt.id = ? AND dt.owner_id = ? LIMIT 1`,
+      [id, ownerId]
+    );
+
+    const [result] = await db.query(
+      'DELETE FROM driver_trip WHERE id = ? AND owner_id = ?',
+      [id, ownerId]
+    );
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ status: 'error', message: 'Trip not found or unauthorized' });
+    }
+
+    if (existingTrips.length > 0 && existingTrips[0].driver_email && !['completed', 'cancelled'].includes(existingTrips[0].status)) {
+      const t = existingTrips[0];
+      getOwnerContact(ownerId).then((owner) => {
+        sendTemplatedEmail({
+          templateKey: 'trip_cancelled',
+          to: t.driver_email,
+          recipientRole: 'driver',
+          relatedId: id,
+          variables: {
+            driver_name: `${t.first_name || ''} ${t.last_name || ''}`.trim() || 'Driver',
+            carrier_name: owner?.name || 'Fleet Management',
+            trip_id: t.trip_id,
+            scheduled_date: t.scheduled_date
+          ? (t.scheduled_date instanceof Date ? t.scheduled_date.toISOString().split('T')[0] : String(t.scheduled_date).split('T')[0])
+          : 'TBD',
+            pickup_address: t.pickup_address || '—',
+            dropoff_address: t.dropoff_address || '—'
+          }
+        });
+      }).catch(() => {});
+    }
+
+    return res.json({ status: 'success', message: 'Trip deleted successfully' });
+  } catch (error) {
+    console.error('deleteTrip error:', error);
+    return res.status(500).json({ status: 'error', message: error.message });
+  }
+};
+
+// Get Trip Inspection & Log Details (Owner View)
+const getTripInspection = async (req, res) => {
+  const { id } = req.params;
+  const ownerId = req.ownerId;
+
+  try {
+    const [trips] = await db.query(
+      `SELECT dt.*,
+              d.first_name, d.last_name, d.phone_number as driver_phone, d.driver_id_number,
+              i.unit_no, i.year, i.license_no,
+              mk.name as make_name, md.name as model_name
+       FROM driver_trip dt
+       LEFT JOIN drivers d ON d.id = dt.driver_id
+       LEFT JOIN inspections i ON i.id = dt.fleet_id
+       LEFT JOIN carmake_tbl mk ON mk.id = i.make
+       LEFT JOIN carmodal_tbl md ON md.id = i.model
+       WHERE dt.id = ? AND dt.owner_id = ?
+       LIMIT 1`,
+      [id, ownerId]
+    );
+
+    if (trips.length === 0) {
+      return res.status(404).json({ status: 'error', message: 'Trip not found or unauthorized' });
+    }
+
+    const trip = trips[0];
+    const [inspRows] = await db.query(
+      `SELECT * FROM driver_trip_inspections WHERE trip_id = ? LIMIT 1`,
+      [id]
+    );
+
+    const parseJson = (val, fallback) => {
+      if (!val) return fallback;
+      if (typeof val === 'object') return val;
+      try {
+        return JSON.parse(val);
+      } catch {
+        return fallback;
+      }
+    };
+
+    const inspection = inspRows.length > 0 ? {
+      ...inspRows[0],
+      pre_trip_checklist: parseJson(inspRows[0].pre_trip_checklist, {}),
+      post_trip_checklist: parseJson(inspRows[0].post_trip_checklist, {}),
+      pre_trip_photos: parseJson(inspRows[0].pre_trip_photos, []),
+      post_trip_photos: parseJson(inspRows[0].post_trip_photos, [])
+    } : null;
+
+    return res.json({
+      status: 'success',
+      data: {
+        trip,
+        inspection
+      }
+    });
+  } catch (error) {
+    console.error('getTripInspection error:', error);
+    return res.status(500).json({ status: 'error', message: error.message });
+  }
+};
+
 module.exports = {
   getDrivers,
   getDriverById,
@@ -1641,5 +2439,15 @@ module.exports = {
   updateDriverMvrRecord,
   deleteDriverMvrRecord,
   downloadAgreement,
-  generateAgreementPDF
+  generateAgreementPDF,
+  assignFleet,
+  getAssignedFleets,
+  updateAssignedFleet,
+  deleteAssignedFleet,
+  createTrip,
+  getTrips,
+  getTripById,
+  updateTrip,
+  deleteTrip,
+  getTripInspection
 };

@@ -74,8 +74,20 @@ const authorizeOwnerContext = async (req, res, next) => {
   }
 };
 
+// Super Admin check (group_id === 1)
+const authorizeSuperAdmin = (req, res, next) => {
+  if (!req.user || Number(req.user.group_id) !== 1) {
+    return res.status(403).json({
+      status: 'error',
+      message: 'Forbidden: Super Admin access required.'
+    });
+  }
+  return next();
+};
+
 module.exports = {
   authenticateToken,
   authorizeOwnerContext,
+  authorizeSuperAdmin,
   INSPECTOR_ROLES
 };

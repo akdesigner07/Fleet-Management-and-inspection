@@ -199,6 +199,11 @@
   border-color: #1D4ED8;
 }
 
+.driver-options-menu-wrapper {
+  position: relative;
+  display: inline-block;
+}
+
 .btn-icon-options {
   background: #FFFFFF;
   border: 1px solid #E2E8F0;
@@ -212,9 +217,92 @@
   transition: all 0.2s ease;
 }
 
-.btn-icon-options:hover {
+.btn-icon-options:hover,
+.btn-icon-options.active {
+  background: #EFF6FF;
+  border-color: #BFDBFE;
+  color: #2563EB;
+}
+
+.driver-header-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 280px;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.12), 0 8px 10px -6px rgba(0, 0, 0, 0.08);
+  padding: 0.5rem;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.dropdown-action-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.65rem 0.75rem;
+  border: none;
+  background: transparent;
+  border-radius: 8px;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  color: #1E293B;
+}
+
+.dropdown-action-item:hover {
   background: #F8FAFC;
+}
+
+.dropdown-action-item.highlight-item {
+  background: #EFF6FF;
+}
+
+.dropdown-action-item.highlight-item:hover {
+  background: #DBEAFE;
+}
+
+.dropdown-action-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.dropdown-action-text .dropdown-title {
+  font-size: 0.825rem;
+  font-weight: 700;
   color: #0F172A;
+}
+
+.dropdown-action-item.highlight-item .dropdown-title {
+  color: #1D4ED8;
+}
+
+.dropdown-action-text .dropdown-subtitle {
+  font-size: 0.7rem;
+  color: #64748B;
+  line-height: 1.3;
+}
+
+.dropdown-icon {
+  margin-top: 2px;
+  color: #64748B;
+  flex-shrink: 0;
+}
+
+.dropdown-icon.text-blue {
+  color: #2563EB;
+}
+
+.dropdown-item-divider {
+  height: 1px;
+  background: #F1F5F9;
+  margin: 0.25rem 0;
 }
 
 /* Alerts & Actions Banner */

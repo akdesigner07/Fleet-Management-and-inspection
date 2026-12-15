@@ -1,0 +1,104 @@
+INSPECTOR_ROLES = [786, 787, 788, 789]
+786 — Inspector
+787 — Shop
+788 — Employee
+789 — Custodian
+
+
+1 — Super Admin (isko /superadmin/email-templates ka access bhi hai)
+  
+2 — Admin
+  
+3 — Sub Admin
+  
+4 — Customer (Main Fleet Owners — sabse zyada users isi group mein hain)
+  
+5 — Dealer
+  
+6 – 22 — Manufacturers (6), Staff Group (7), Insurance Carriers (8), Parts (9), Business Brokers (10), Buy Sell Advisory (11), Chauffeur Training (12), Computer Software (13), Consulting (14), HR (15), Investment (16), Leasing (17), Legal (18), Limousine Bus Dealer (19), Network Booking Agents (20), PR/Marketing (21), Driving Jobs (22)
+  
+790 — New listing staff
+  
+791 — Association
+
+
+
+/* DATABSE TABLES USED FOR THIS APPLICATION */////////////////
+
+global_limo_user — Owners, Super Admin, aur Staff/Inspectors ke accounts
+  
+groups — Role/Group definitions (Super Admin, Customer, Inspector, Shop, etc.)
+  
+shared_accounts — Owner aur Inspector/Mechanic delegation & invitations
+  
+carriers — Company / Carrier details (carrier_name, DOT/license, phone, email)
+
+
+
+INspection tables
+inspections — Vehicles / Fleets master list (unit_no, year, make, model, license_no)
+
+  
+inspections_master — Har vehicle ke monthly/45-day inspection records & signatures
+
+  
+inspection_items — 45-day inspection checklist ke parent/child items
+
+  
+inspection_results — Checklist items ke Pass/Fail results & notes
+
+  
+inspection_lub — Vehicle Lube / Oil service logs
+
+  
+inspection_repair — Vehicle Repair & Maintenance logs
+
+  
+carmake_tbl — Vehicle Makes lookup
+
+  
+carmodal_tbl — Vehicle Models lookup
+
+  
+state — States lookup list
+
+
+
+Tbales for drivers (8 Tables)
+drivers — Driver profiles, portal credentials (username, password) & license details
+driver_compliance — Har driver ki overall compliance summary
+driver_medical — Medical Examiner Certificate (MEC) records
+driver_mvr — Motor Vehicle Record (MVR) records
+driver_drug_record — Drug & Alcohol test records
+volant_clearinghouse_queries — FMCSA Clearinghouse query records
+driver_agreements — Driver ko bheje gaye aur signed agreements & PDFs
+fine_print_library — Agreement clauses / fine print templates
+
+
+
+
+Driver Trips, Fleet Assignment & Notifications (4 Tables)
+driver_fleet — Driver-to-Vehicle fleet assignment records
+driver_trip — Trips (trip_id, pickup/dropoff, schedule, duty hours, status)
+driver_trip_inspections — Pre-Trip & Post-Trip 14-item checklist, odometer, timings, defect notes & photos
+driver_notification — Owner dashboard compliance alerts & read status
+
+
+
+
+Consortium Panel & Compliance Requests (9 Tables)
+consortiums — Consortium organizations
+consortium_users — Consortium portal logins (/consortium_panel)
+consortium_companies — Consortium se linked companies
+consortium_requests — Central Drug Test & Clearinghouse requests
+drug_test_requests — Drug test request specific details
+clearinghouse_requests — Clearinghouse query request specific details
+consortium_request_history — Request status change audit log
+request_documents — Requests par uploaded documents
+request_notifications — Consortium email/SMS notification logs
+
+
+
+Super Admin Email System (2 Tables)
+inspection_email_templates — Editable email templates (DB + Klaviyo synced)
+inspection_email_logs — Har sent/failed/skipped email ka delivery log

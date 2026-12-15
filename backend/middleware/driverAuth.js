@@ -9,20 +9,25 @@ const authenticateDriverToken = async (req, res, next) => {
     return res.status(401).json({ status: 'error', message: 'Driver access token required' });
   }
 
+  let decoded;
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'supersecretinspectionkey123');
+    decoded = jwt.verify(token, process.env.JWT_SECRET || 'supersecretinspectionkey123');
+  } catch (jwtErr) {
+    return res.status(401).json({ status: 'error', message: 'Session expired or invalid driver token' });
+  }
 
-    // Validate token specifically belongs to a driver
-    if (!decoded.is_driver || !decoded.driver_id) {
-      return res.status(403).json({ status: 'error', message: 'Unauthorized: Invalid driver token' });
-    }
+  // Validate token specifically belongs to a driver
+  if (!decoded || !decoded.is_driver || !decoded.driver_id) {
+    return res.status(403).json({ status: 'error', message: 'Unauthorized: Invalid driver token' });
+  }
 
-    // Verify driver exists and is active
+  try {
+    // Verify driver exists and is active (case-insensitive and null-safe)
     const [drivers] = await db.query(
       `SELECT d.*, c.carrier_name, c.license_number AS dot_number, c.phone_no as carrier_phone, c.email as carrier_email
        FROM drivers d
        LEFT JOIN carriers c ON c.user_id = d.owner_id
-       WHERE d.id = ? AND d.status = 'active' LIMIT 1`,
+       WHERE d.id = ? AND (d.status IS NULL OR LOWER(d.status) = 'active') LIMIT 1`,
       [decoded.driver_id]
     );
 
@@ -34,8 +39,9 @@ const authenticateDriverToken = async (req, res, next) => {
     req.driverId = drivers[0].id;
     req.ownerId = drivers[0].owner_id;
     next();
-  } catch (err) {
-    return res.status(403).json({ status: 'error', message: 'Session expired or invalid driver token' });
+  } catch (dbErr) {
+    console.error('authenticateDriverToken DB error:', dbErr);
+    return res.status(500).json({ status: 'error', message: 'Database error during driver authentication' });
   }
 };
 

@@ -18,8 +18,12 @@ import Invitations from './pages/Invitations';
 import Reports from './pages/Reports';
 import Drivers from './pages/Drivers';
 import DriverDetail from './pages/DriverDetail';
+import DriverAssignFleet from './pages/DriverAssignFleet';
+import Trips from './pages/Trips';
+import TripForm from './pages/TripForm';
 import DriverSign from './pages/DriverSign';
 import CompanyConsortiumRequests from './pages/CompanyConsortiumRequests';
+import SuperAdminEmailTemplates from './pages/SuperAdminEmailTemplates';
 
 // Consortium Panel Pages & Protected Route
 import ConsortiumProtectedRoute from './consortium_panel/components/ConsortiumProtectedRoute';
@@ -42,6 +46,8 @@ import DriverLayout from './driver_panel/components/DriverLayout';
 import DriverLogin from './driver_panel/pages/DriverLogin';
 import DriverDashboard from './driver_panel/pages/DriverDashboard';
 import DriverAgreements from './driver_panel/pages/DriverAgreements';
+import DriverTrips from './driver_panel/pages/DriverTrips';
+import DriverTripInspection from './driver_panel/pages/DriverTripInspection';
 import DriverInspections from './driver_panel/pages/DriverInspections';
 import DriverRepairs from './driver_panel/pages/DriverRepairs';
 import DriverLubes from './driver_panel/pages/DriverLubes';
@@ -91,6 +97,14 @@ const ProtectedRoute = ({ children }) => {
   );
 };
 
+const SuperAdminRoute = ({ children }) => {
+  const { user } = useAuth();
+  if (Number(user?.group_id) !== 1) {
+    return <Navigate to="/" replace />;
+  }
+  return children;
+};
+
 function App() {
   useEffect(() => {
     const savedTheme = localStorage.getItem('theme');
@@ -120,9 +134,19 @@ function App() {
               <Route path="/invitations" element={<ProtectedRoute><Invitations /></ProtectedRoute>} />
               <Route path="/reports" element={<ProtectedRoute><Reports /></ProtectedRoute>} />
               <Route path="/consortium-requests" element={<ProtectedRoute><CompanyConsortiumRequests /></ProtectedRoute>} />
+              <Route path="/trips" element={<ProtectedRoute><Trips /></ProtectedRoute>} />
+              <Route path="/trips/create" element={<ProtectedRoute><TripForm /></ProtectedRoute>} />
+              <Route path="/trips/edit/:id" element={<ProtectedRoute><TripForm /></ProtectedRoute>} />
               <Route path="/drivers" element={<ProtectedRoute><Drivers /></ProtectedRoute>} />
               <Route path="/drivers/:driver_id" element={<ProtectedRoute><DriverDetail /></ProtectedRoute>} />
+              <Route path="/drivers/:driver_id/assign-fleet" element={<ProtectedRoute><DriverAssignFleet /></ProtectedRoute>} />
+              <Route path="/drivers/assign-fleet" element={<ProtectedRoute><DriverAssignFleet /></ProtectedRoute>} />
               <Route path="/driver-sign/:code" element={<DriverSign />} />
+
+              {/* Super Admin Only Routes */}
+              <Route path="/superadmin" element={<ProtectedRoute><SuperAdminRoute><Navigate to="/superadmin/email-templates" replace /></SuperAdminRoute></ProtectedRoute>} />
+              <Route path="/superadmin/email-templates" element={<ProtectedRoute><SuperAdminRoute><SuperAdminEmailTemplates /></SuperAdminRoute></ProtectedRoute>} />
+              <Route path="/superadmin/email-logs" element={<ProtectedRoute><SuperAdminRoute><SuperAdminEmailTemplates /></SuperAdminRoute></ProtectedRoute>} />
               
               {/* Dedicated Consortium Panel Routes (/consortium_panel) */}
               <Route path="/consortium_panel/login" element={<ConsortiumLogin />} />
@@ -152,6 +176,8 @@ function App() {
               <Route path="/driver/logout" element={<Navigate to="/driver/login" replace />} />
               <Route path="/driver" element={<Navigate to="/driver/dashboard" replace />} />
               <Route path="/driver/dashboard" element={<DriverProtectedRoute><DriverLayout><DriverDashboard /></DriverLayout></DriverProtectedRoute>} />
+              <Route path="/driver/trips" element={<DriverProtectedRoute><DriverLayout><DriverTrips /></DriverLayout></DriverProtectedRoute>} />
+              <Route path="/driver/trips/:id/inspection" element={<DriverProtectedRoute><DriverLayout><DriverTripInspection /></DriverLayout></DriverProtectedRoute>} />
               <Route path="/driver/agreements" element={<DriverProtectedRoute><DriverLayout><DriverAgreements /></DriverLayout></DriverProtectedRoute>} />
               <Route path="/driver/inspections" element={<DriverProtectedRoute><DriverLayout><DriverInspections /></DriverLayout></DriverProtectedRoute>} />
               <Route path="/driver/repairs" element={<DriverProtectedRoute><DriverLayout><DriverRepairs /></DriverLayout></DriverProtectedRoute>} />

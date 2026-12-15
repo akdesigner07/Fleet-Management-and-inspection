@@ -8,19 +8,26 @@ import {
   Wrench, 
   Droplet, 
   LogOut,
-  Shield
+  Shield,
+  Navigation,
+  X
 } from 'lucide-react';
 import { useDriverAuth } from '../context/DriverAuthContext';
 
-const DriverSidebar = () => {
+const DriverSidebar = ({ isOpen, onClose }) => {
   const { driver, logout } = useDriverAuth();
   const navigate = useNavigate();
 
   const handleLogout = () => {
     if (window.confirm('Are you sure you want to log out of the Driver Portal?')) {
+      if (onClose) onClose();
       logout();
       navigate('/driver/login');
     }
+  };
+
+  const handleNavClick = () => {
+    if (onClose) onClose();
   };
 
   const getInitials = (name) => {
@@ -34,22 +41,34 @@ const DriverSidebar = () => {
   };
 
   return (
-    <aside className="driver-sidebar">
+    <aside className={`driver-sidebar ${isOpen ? 'open' : ''}`}>
       {/* Sidebar Header */}
       <div className="driver-sidebar-header">
         <div className="driver-brand-icon">
           <Truck size={20} />
         </div>
-        <div>
+        <div className="driver-brand-meta">
           <h2 className="driver-brand-title">Driver Portal</h2>
           <p className="driver-brand-subtitle">{driver?.carrier_name || 'Fleet Management'}</p>
         </div>
+        {onClose && (
+          <button
+            type="button"
+            className="driver-sidebar-close-btn"
+            onClick={onClose}
+            aria-label="Close Navigation Menu"
+            title="Close Menu"
+          >
+            <X size={18} />
+          </button>
+        )}
       </div>
 
       {/* Navigation Links */}
       <nav className="driver-sidebar-nav">
         <NavLink 
           to="/driver/dashboard" 
+          onClick={handleNavClick}
           className={({ isActive }) => `driver-nav-item ${isActive ? 'active' : ''}`}
         >
           <LayoutDashboard size={18} />
@@ -57,15 +76,27 @@ const DriverSidebar = () => {
         </NavLink>
 
         <NavLink 
+          to="/driver/trips" 
+          onClick={handleNavClick}
+          className={({ isActive }) => `driver-nav-item ${isActive ? 'active' : ''}`}
+        >
+          <Navigation size={18} />
+          <span>Trips</span>
+        </NavLink>
+
+        <NavLink 
           to="/driver/agreements" 
+          onClick={handleNavClick}
           className={({ isActive }) => `driver-nav-item ${isActive ? 'active' : ''}`}
         >
           <FileCheck size={18} />
           <span>Signed Agreements</span>
         </NavLink>
 
+        {/* Hidden per request: 45-Day Inspections, Repair Records, Lube Records
         <NavLink 
           to="/driver/inspections" 
+          onClick={handleNavClick}
           className={({ isActive }) => `driver-nav-item ${isActive ? 'active' : ''}`}
         >
           <ClipboardCheck size={18} />
@@ -74,6 +105,7 @@ const DriverSidebar = () => {
 
         <NavLink 
           to="/driver/repairs" 
+          onClick={handleNavClick}
           className={({ isActive }) => `driver-nav-item ${isActive ? 'active' : ''}`}
         >
           <Wrench size={18} />
@@ -82,11 +114,13 @@ const DriverSidebar = () => {
 
         <NavLink 
           to="/driver/lubes" 
+          onClick={handleNavClick}
           className={({ isActive }) => `driver-nav-item ${isActive ? 'active' : ''}`}
         >
           <Droplet size={18} />
           <span>Lube Records</span>
         </NavLink>
+        */}
       </nav>
 
       {/* Sidebar Footer with Driver Profile Pill */}

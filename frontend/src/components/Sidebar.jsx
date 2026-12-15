@@ -16,7 +16,8 @@ import {
   X,
   Sun,
   Moon,
-  LogOut
+  LogOut,
+  Navigation
 } from 'lucide-react';
 import './Sidebar.css';
 
@@ -109,6 +110,11 @@ const Sidebar = ({ isOpen, onClose }) => {
           <span>Fleets</span>
         </NavLink>
 
+        <NavLink to="/trips" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
+          <Navigation size={18} />
+          <span>Trips</span>
+        </NavLink>
+
         <NavLink to="/lubes" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
           <Droplet size={18} />
           <span>Lube Logs</span>
@@ -140,6 +146,13 @@ const Sidebar = ({ isOpen, onClose }) => {
           <NavLink to="/invitations" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
             <Mail size={18} />
             <span>Invitations</span>
+          </NavLink>
+        )}
+
+        {Number(user?.group_id) === 1 && (
+          <NavLink to="/superadmin/email-templates" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
+            <Mail size={18} style={{ color: '#fbbf24' }} />
+            <span>Email Templates</span>
           </NavLink>
         )}
       </nav>

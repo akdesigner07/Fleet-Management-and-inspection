@@ -1,6 +1,7 @@
 const db = require('../config/db');
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
+const { sendTemplatedEmail, getOwnerContact } = require('../services/emailService');
 
 // 1. Get shared accounts list for fleet owners
 const getSharedUsers = async (req, res) => {
@@ -71,8 +72,20 @@ const inviteUser = async (req, res) => {
     const baseUrl = process.env.FRONTEND_URL || req.headers.origin || `${req.protocol}://${req.get('host')}`;
     const inviteLink = `${baseUrl.replace(/\/$/, '')}/signup?code=${inviteCode}`;
 
-    // Here we would send an email. We will log it and return the link for ease of testing.
-    console.log(`[EMAIL SIMULATION] Sending invitation to ${email}. Link: ${inviteLink}`);
+    // Send real invitation email
+    const owner = await getOwnerContact(ownerId);
+    sendTemplatedEmail({
+      templateKey: 'team_invite',
+      to: email,
+      recipientRole: 'team',
+      relatedId: inviteCode,
+      variables: {
+        carrier_name: owner?.name || 'Global Limos Fleet',
+        invite_email: email,
+        role_name: String(type) === '786' ? 'Mechanic / Inspector' : `Group #${type}`,
+        invite_link: inviteLink
+      }
+    }).catch(() => {});
 
     return res.json({
       status: 'success',
@@ -107,7 +120,19 @@ const resendInvite = async (req, res) => {
     const baseUrl = process.env.FRONTEND_URL || req.headers.origin || `${req.protocol}://${req.get('host')}`;
     const inviteLink = `${baseUrl.replace(/\/$/, '')}/signup?code=${invite.invite_code}`;
 
-    console.log(`[EMAIL SIMULATION] Resending invitation to ${invite.email}. Link: ${inviteLink}`);
+    const owner = await getOwnerContact(req.user.id);
+    sendTemplatedEmail({
+      templateKey: 'team_invite',
+      to: invite.email,
+      recipientRole: 'team',
+      relatedId: invite.invite_code,
+      variables: {
+        carrier_name: owner?.name || 'Global Limos Fleet',
+        invite_email: invite.email,
+        role_name: 'Team / Inspector',
+        invite_link: inviteLink
+      }
+    }).catch(() => {});
 
     return res.json({
       status: 'success',

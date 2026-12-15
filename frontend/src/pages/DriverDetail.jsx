@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -81,8 +81,20 @@ const DriverDetail = () => {
   const [viewingFinePrint, setViewingFinePrint] = useState(null);
   const [signingLink, setSigningLink] = useState('');
   const [showAllAlertsModal, setShowAllAlertsModal] = useState(false);
+  const [showMoreDropdown, setShowMoreDropdown] = useState(false);
+  const dropdownRef = useRef(null);
   const [error, setError] = useState('');
   const [actionSuccess, setActionSuccess] = useState('');
+
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+        setShowMoreDropdown(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   useEffect(() => {
     if (actionSuccess) {
@@ -2130,9 +2142,62 @@ const DriverDetail = () => {
           <button className="btn-solid-primary" onClick={() => setShowEditProfileModal(true)}>
             <span>Edit Driver</span>
           </button>
-          <button className="btn-icon-options" title="More Options">
-            <MoreVertical size={16} />
-          </button>
+          <div className="driver-options-menu-wrapper" ref={dropdownRef}>
+            <button
+              className={`btn-icon-options ${showMoreDropdown ? 'active' : ''}`}
+              title="More Options"
+              onClick={() => setShowMoreDropdown(!showMoreDropdown)}
+            >
+              <MoreVertical size={16} />
+            </button>
+            {showMoreDropdown && (
+              <div className="driver-header-dropdown-menu animate-fade-in">
+                <button
+                  type="button"
+                  className="dropdown-action-item highlight-item"
+                  onClick={() => {
+                    setShowMoreDropdown(false);
+                    navigate(`/drivers/${driver_id}/assign-fleet`);
+                  }}
+                >
+                  <Truck size={16} className="dropdown-icon text-blue" />
+                  <div className="dropdown-action-text">
+                    <span className="dropdown-title">Assign Fleet</span>
+                    <span className="dropdown-subtitle">Schedule vehicle, pick & drop locations/times</span>
+                  </div>
+                </button>
+                <div className="dropdown-item-divider" />
+                <button
+                  type="button"
+                  className="dropdown-action-item"
+                  onClick={() => {
+                    setShowMoreDropdown(false);
+                    setShowSendAgreementModal(true);
+                  }}
+                >
+                  <Send size={15} className="dropdown-icon" />
+                  <div className="dropdown-action-text">
+                    <span className="dropdown-title">Send Agreement</span>
+                    <span className="dropdown-subtitle">Send agreement to driver to sign</span>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  className="dropdown-action-item"
+                  onClick={() => {
+                    setShowMoreDropdown(false);
+                    setShowComplianceModal(true);
+                  }}
+                >
+                  <ShieldAlert size={15} className="dropdown-icon" />
+                  <div className="dropdown-action-text">
+                    <span className="dropdown-title">Update Compliance</span>
+                    <span className="dropdown-subtitle">Edit compliance status cards</span>
+                  </div>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
